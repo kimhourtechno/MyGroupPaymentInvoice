@@ -1,373 +1,15 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>Create Daily Invoice</title>
-
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-
-<style>
-* {
-    box-sizing: border-box;
-}
-
-body {
-    font-family: Arial, sans-serif;
-    background: #f3f4f6;
-    color: #222;
-    padding: 15px;
-    margin: 0;
-}
-
-.container {
-    max-width: 600px;
-    margin: auto;
-    background: white;
-    padding: 20px;
-    border-radius: 12px;
-}
-
-h2 {
-    text-align: center;
-}
-
-label {
-    display: block;
-    font-weight: bold;
-    margin-top: 15px;
-}
-
-input, select, textarea {
-    width: 100%;
-    padding: 12px;
-    margin-top: 6px;
-    border: 1px solid #ccc;
-    border-radius: 7px;
-    font-size: 16px;
-}
-
-button {
-    padding: 13px;
-    border: none;
-    border-radius: 7px;
-    cursor: pointer;
-    font-size: 15px;
-    font-weight: bold;
-}
-
-.add-btn {
-    width: 100%;
-    margin-top: 15px;
-    background: #e5e7eb;
-}
-
-.submit-btn {
-    width: 100%;
-    margin-top: 20px;
-    background: #1683d8;
-    color: white;
-}
-
-.submit-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.remove-btn {
-    background: #dc2626;
-    color: white;
-    margin-top: 8px;
-}
-
-.item {
-    border: 1px solid #ddd;
-    padding: 12px;
-    margin-top: 15px;
-    border-radius: 8px;
-}
-
-.total {
-    margin-top: 20px;
-    padding: 15px;
-    background: #eef6ff;
-    border-radius: 8px;
-    font-size: 20px;
-    font-weight: bold;
-}
-
-#result {
-    margin-top: 15px;
-    padding: 12px;
-    border-radius: 7px;
-    display: none;
-}
-
-</style>
-</head>
-
-<body>
-
-<div class="container">
-
-<h2>🧾 CREATE INVOICE</h2>
-
-<form id="invoiceForm">
-
-    <label>Invoice Type</label>
-
-    <select id="invoiceType" required>
-        <option value="Daily Payment">Daily Payment</option>
-    </select>
-
-    <label>Date</label>
-
-    <input
-        type="date"
-        id="invoiceDate"
-        required
-    >
-
-    <label>Transfer By</label>
-
-    <select id="member" required>
-        <option value="Hour">Hour</option>
-        <option value="Run">Run</option>
-        <option value="Thy">Thy</option>
-        <option value="Nak">Nak</option>
-    </select>
-
-    <h3>📦 Invoice Items</h3>
-
-    <div id="items"></div>
-
-    <button
-        type="button"
-        class="add-btn"
-        id="addItemButton"
-    >
-        + ADD ANOTHER ITEM
-    </button>
-
-    <div class="total">
-        Total: $<span id="total">0.00</span>
-    </div>
-
-    <label>Note (Optional)</label>
-
-    <textarea
-        id="note"
-        rows="3"
-        placeholder="Enter note"
-    ></textarea>
-
-    <button
-        type="submit"
-        class="submit-btn"
-        id="submitButton"
-    >
-        SUBMIT INVOICE
-    </button>
-
-</form>
-
-<div id="result"></div>
-
-</div>
-
-<script>
-
 // ======================================
-// STEP 1: TELEGRAM WEB APP INITIALIZATION
+// STEP 8: SUBMIT INVOICE TO BOT BACKEND
 // ======================================
 
-const tg = window.Telegram
-    ? window.Telegram.WebApp
-    : null;
-
-if (tg) {
-    tg.ready();
-    tg.expand();
-}
-
-// ======================================
-// STEP 2: SET TODAY'S DATE
-// ======================================
-
-const dateInput =
-    document.getElementById("invoiceDate");
-
-const today = new Date();
-
-dateInput.value = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0")
-].join("-");
-
-// ======================================
-// STEP 3: INITIALIZE ITEM COUNTER
-// ======================================
-
-let itemCount = 0;
-
-// ======================================
-// STEP 4: ADD INVOICE ITEM
-// ======================================
-
-function addItem() {
-
-    itemCount++;
-
-    const div = document.createElement("div");
-
-    div.className = "item";
-
-    div.innerHTML = `
-        <h4>Item ${itemCount}</h4>
-
-        <label>Product / Service</label>
-
-        <input
-            type="text"
-            class="product"
-            placeholder="Enter product name"
-            required
-        >
-
-        <label>Quantity</label>
-
-        <input
-            type="number"
-            class="quantity"
-            min="0.01"
-            step="any"
-            value="1"
-            required
-        >
-
-        <label>Unit Price ($)</label>
-
-        <input
-            type="number"
-            class="price"
-            min="0"
-            step="0.01"
-            placeholder="Enter price"
-            required
-        >
-
-        <p>
-            Subtotal: $<span class="subtotal">0.00</span>
-        </p>
-
-        <button
-            type="button"
-            class="remove-btn"
-        >
-            Remove Item
-        </button>
-    `;
-
-    div.querySelectorAll("input").forEach(input => {
-
-        input.addEventListener(
-            "input",
-            calculateTotal
-        );
-
-    });
-
-    div.querySelector(".remove-btn")
-        .addEventListener("click", () => {
-
-            div.remove();
-
-            calculateTotal();
-
-        });
-
-    document
-        .getElementById("items")
-        .appendChild(div);
-
-    calculateTotal();
-
-}
-
-// ======================================
-// STEP 5: CALCULATE TOTAL
-// ======================================
-
-function calculateTotal() {
-
-    let total = 0;
-
-    document.querySelectorAll(".item")
-        .forEach(item => {
-
-            const quantity = Number(
-                item.querySelector(".quantity").value
-            ) || 0;
-
-            const price = Number(
-                item.querySelector(".price").value
-            ) || 0;
-
-            const subtotal = quantity * price;
-
-            item.querySelector(".subtotal")
-                .textContent = subtotal.toFixed(2);
-
-            total += subtotal;
-
-        });
-
-    document.getElementById("total")
-        .textContent = total.toFixed(2);
-
-}
-
-// ======================================
-// STEP 6: ADD ITEM BUTTON
-// ======================================
-
-document
-    .getElementById("addItemButton")
-    .addEventListener("click", addItem);
-
-// Create first item automatically
-
-addItem();
-
-// ======================================
-// STEP 7: SAFE HTML DISPLAY
-// ======================================
-
-function escapeHTML(value) {
-
-    return String(value).replace(
-        /[&<>"']/g,
-        char => ({
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#39;"
-        })[char]
-    );
-
-}
-
-// ======================================
-// STEP 8: SUBMIT INVOICE
-// ======================================
+// Backend URL will be configured after we deploy
+// the invoice submission service.
+const INVOICE_API_URL = "YOUR_BACKEND_API_URL";
 
 document
     .getElementById("invoiceForm")
-    .addEventListener("submit", function(event) {
+    .addEventListener("submit", async function(event) {
 
         event.preventDefault();
 
@@ -379,13 +21,8 @@ document
             document.querySelectorAll(".item");
 
         if (itemElements.length === 0) {
-
-            alert(
-                "Please add at least one invoice item."
-            );
-
+            alert("Please add at least one invoice item.");
             return;
-
         }
 
         const items = [];
@@ -411,40 +48,23 @@ document
                 quantity <= 0 ||
                 unitPrice < 0
             ) {
-
                 alert("Please check your invoice items.");
-
                 return;
-
             }
 
-            const subtotal = quantity * unitPrice;
-
             items.push({
-
                 product: product,
-
                 quantity: quantity,
-
                 unit_price: unitPrice,
-
-                subtotal: subtotal
-
+                subtotal: quantity * unitPrice
             });
-
         }
 
-        // ==================================
-        // COLLECT INVOICE INFORMATION
-        // ==================================
-
         const data = {
-
             invoice_type:
                 document.getElementById("invoiceType").value,
 
-            date:
-                dateInput.value,
+            date: dateInput.value,
 
             member:
                 document.getElementById("member").value,
@@ -458,110 +78,83 @@ document
 
             note:
                 document.getElementById("note").value.trim()
-
         };
 
-        // ==================================
-        // SEND DATA TO TELEGRAM BOT
-        // ==================================
+        const submitButton =
+            document.getElementById("submitButton");
 
-        if (
-            tg &&
-            tg.initData
-        ) {
+        const result =
+            document.getElementById("result");
 
-            const submitButton =
-                document.getElementById("submitButton");
+        // Get the one-time submission token from the form URL.
+        const token = new URLSearchParams(
+            window.location.search
+        ).get("token");
 
-            submitButton.disabled = true;
-
-            submitButton.textContent = "SENDING...";
-
-            try {
-
-                tg.sendData(
-                    JSON.stringify(data)
-                );
-
-            } catch (error) {
-
-                console.error(
-                    "Telegram submission error:",
-                    error
-                );
-
-                submitButton.disabled = false;
-
-                submitButton.textContent =
-                    "SUBMIT INVOICE";
-
-                alert(
-                    "Unable to send invoice. Please try again."
-                );
-
-            }
-
-        } else {
-
-            // ==================================
-            // LOCAL BROWSER TESTING
-            // ==================================
-
-            const result =
-                document.getElementById("result");
-
-            result.style.display = "block";
-
-            result.style.background = "#dcfce7";
-
-            result.style.color = "#166534";
-
-            result.innerHTML = `
-
-                <h3>✅ Invoice Form Submitted!</h3>
-
-                <p>
-                    Invoice Type:
-                    ${escapeHTML(data.invoice_type)}
-                </p>
-
-                <p>
-                    Date:
-                    ${escapeHTML(data.date)}
-                </p>
-
-                <p>
-                    Transfer By:
-                    ${escapeHTML(data.member)}
-                </p>
-
-                <p>
-                    Number of Items:
-                    ${data.items.length}
-                </p>
-
-                <p>
-                    Total:
-                    $${data.total.toFixed(2)}
-                </p>
-
-                <details>
-
-                    <summary>View submitted data</summary>
-
-                    <pre>${escapeHTML(
-                        JSON.stringify(data, null, 2)
-                    )}</pre>
-
-                </details>
-
-            `;
-
+        if (!token) {
+            alert("Invoice session is missing. Please reopen the form.");
+            return;
         }
 
+        if (
+            INVOICE_API_URL === "YOUR_BACKEND_API_URL"
+        ) {
+            alert("Invoice backend is not configured yet.");
+            return;
+        }
+
+        submitButton.disabled = true;
+        submitButton.textContent = "SENDING...";
+
+        try {
+
+            const response = await fetch(INVOICE_API_URL, {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    token: token,
+                    invoice: data
+                })
+            });
+
+            const resultData = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    resultData.error || "Invoice submission failed."
+                );
+            }
+
+            result.style.display = "block";
+            result.style.background = "#dcfce7";
+            result.style.color = "#166534";
+
+            result.textContent =
+                "Invoice submitted successfully! Your PDF will be sent to the group.";
+
+            submitButton.textContent = "SUBMITTED";
+
+            // Close the Mini App after successful submission.
+            if (tg) {
+                tg.close();
+            }
+
+        } catch (error) {
+
+            console.error("Invoice submission error:", error);
+
+            result.style.display = "block";
+            result.style.background = "#fee2e2";
+            result.style.color = "#991b1b";
+
+            result.textContent =
+                "Unable to submit invoice: " + error.message;
+
+            submitButton.disabled = false;
+            submitButton.textContent = "SUBMIT INVOICE";
+        }
     });
-
-</script>
-
-</body>
-</html>
