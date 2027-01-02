@@ -4,12 +4,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Create Dialy Invoice</title>
+<title>Create Daily Invoice</title>
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <style>
-* { box-sizing: border-box; }
+* {
+    box-sizing: border-box;
+}
 
 body {
     font-family: Arial, sans-serif;
@@ -27,7 +29,9 @@ body {
     border-radius: 12px;
 }
 
-h2 { text-align: center; }
+h2 {
+    text-align: center;
+}
 
 label {
     display: block;
@@ -51,6 +55,11 @@ button {
     cursor: pointer;
     font-size: 15px;
     font-weight: bold;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .add-btn {
@@ -93,66 +102,139 @@ button {
     padding: 12px;
     border-radius: 7px;
     display: none;
+    overflow-wrap: anywhere;
+}
+
+#result pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 </style>
 </head>
 
 <body>
+
 <div class="container">
 
 <h2>🧾 CREATE INVOICE</h2>
 
 <form id="invoiceForm">
 
-<label>Invoice Type</label>
-<select id="invoiceType" required>
-    <option value="Daily Payment">Daily Payment</option>
-</select>
+    <!-- INVOICE TYPE -->
 
-<label>Date</label>
-<input type="date" id="invoiceDate" required>
+    <label>Invoice Type</label>
 
-<label>Transfer By</label>
-<select id="member" required>
-    <option value="Hour">Hour</option>
-    <option value="Run">Run</option>
-    <option value="Thy">Thy</option>
-    <option value="Nak">Nak</option>
-</select>
+    <select id="invoiceType" required>
+        <option value="Daily Payment">Daily Payment</option>
+    </select>
 
-<h3>📦 Invoice Items</h3>
-<div id="items"></div>
 
-<button type="button" class="add-btn" onclick="addItem()">
-    + ADD ANOTHER ITEM
-</button>
+    <!-- NEW: INVOICE DESCRIPTION -->
 
-<div class="total">
-    Total: $<span id="total">0.00</span>
-</div>
+    <label>Invoice Description</label>
 
-<label>Note (Optional)</label>
-<textarea id="note" rows="3" placeholder="Enter note"></textarea>
+    <input
+        type="text"
+        id="invoiceDescription"
+        maxlength="250"
+        value="Daily Payment Summary"
+        placeholder="Enter invoice description"
+        required
+    >
 
-<button type="submit" class="submit-btn">
-    SUBMIT INVOICE
-</button>
+
+    <!-- INVOICE DATE -->
+
+    <label>Date</label>
+
+    <input type="date" id="invoiceDate" required>
+
+
+    <!-- TRANSFER BY -->
+
+    <label>Transfer By</label>
+
+    <select id="member" required>
+        <option value="Hour">Hour</option>
+        <option value="Run">Run</option>
+        <option value="Thy">Thy</option>
+        <option value="Nak">Nak</option>
+    </select>
+
+
+    <!-- CURRENCY -->
+
+    <label>Currency / រូបិយប័ណ្ណ</label>
+
+    <select id="currency" required>
+        <option value="USD">USD ($) - US Dollar</option>
+        <option value="KHR">KHR (៛) - Khmer Riel</option>
+    </select>
+
+
+    <!-- INVOICE ITEMS -->
+
+    <h3>📦 Invoice Items</h3>
+
+    <div id="items"></div>
+
+    <button type="button" class="add-btn" id="addItemButton">
+        + ADD ANOTHER ITEM
+    </button>
+
+
+    <!-- TOTAL -->
+
+    <div class="total">
+        Total:
+        <span id="currencySymbol">$</span><span id="total">0.00</span>
+    </div>
+
+
+    <!-- NOTE -->
+
+    <label>Note (Optional)</label>
+
+    <textarea
+        id="note"
+        rows="3"
+        placeholder="Enter note"
+    ></textarea>
+
+
+    <!-- SUBMIT -->
+
+    <button type="submit" class="submit-btn" id="submitButton">
+        SUBMIT INVOICE
+    </button>
 
 </form>
 
 <div id="result"></div>
+
 </div>
 
-<script>
-const tg = window.Telegram.WebApp;
 
-if (tg.initData) {
+<script>
+
+// ==========================================
+// TELEGRAM WEB APP
+// ==========================================
+
+const tg = window.Telegram?.WebApp;
+
+if (tg) {
     tg.ready();
     tg.expand();
 }
 
-// Set today's date using local calendar date
+
+// ==========================================
+// LOCAL DATE
+// ==========================================
+
 const dateInput = document.getElementById("invoiceDate");
+
 const today = new Date();
 
 dateInput.value = [
@@ -161,30 +243,170 @@ dateInput.value = [
     String(today.getDate()).padStart(2, "0")
 ].join("-");
 
+
+// ==========================================
+// DOM ELEMENTS
+// ==========================================
+
+const invoiceForm = document.getElementById("invoiceForm");
+
+const itemsContainer = document.getElementById("items");
+
+const totalDisplay = document.getElementById("total");
+
+const resultBox = document.getElementById("result");
+
+const submitButton = document.getElementById("submitButton");
+
+const addItemButton = document.getElementById("addItemButton");
+
+const currencyInput = document.getElementById("currency");
+
+const currencySymbol = document.getElementById("currencySymbol");
+
+const descriptionInput = document.getElementById("invoiceDescription");
+
 let itemCount = 0;
 
+
+// ==========================================
+// CURRENCY SETTINGS
+// ==========================================
+
+function getCurrencySymbol() {
+
+    return currencyInput.value === "KHR" ? "៛" : "$";
+
+}
+
+
+function formatMoney(amount) {
+
+    if (currencyInput.value === "KHR") {
+
+        return Math.round(amount).toLocaleString("en-US");
+
+    }
+
+    return amount.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+}
+
+
+// Round KHR amounts consistently
+
+function normalizeAmount(amount) {
+
+    if (currencyInput.value === "KHR") {
+        return Math.round(amount);
+    }
+
+    return Math.round((amount + Number.EPSILON) * 100) / 100;
+
+}
+
+
+function updateCurrency() {
+
+    const symbol = getCurrencySymbol();
+
+    const isKHR = currencyInput.value === "KHR";
+
+    currencySymbol.textContent = symbol;
+
+    document.querySelectorAll(".price-label").forEach(label => {
+
+        label.textContent = "Unit Price (" + symbol + ")";
+
+    });
+
+    document.querySelectorAll(".price").forEach(input => {
+
+        input.step = isKHR ? "1" : "0.01";
+
+        input.placeholder = isKHR
+            ? "Enter whole KHR amount"
+            : "Enter USD amount";
+
+    });
+
+    document.querySelectorAll(".subtotal-label").forEach(label => {
+
+        label.textContent = "Subtotal: " + symbol;
+
+    });
+
+    calculateTotal();
+
+}
+
+currencyInput.addEventListener("change", updateCurrency);
+
+
+// ==========================================
+// ADD INVOICE ITEM
+// ==========================================
+
 function addItem() {
+
+    if (itemsContainer.children.length >= 100) {
+
+        alert("Maximum 100 invoice items allowed.");
+
+        return;
+
+    }
+
     itemCount++;
 
     const div = document.createElement("div");
+
     div.className = "item";
 
     div.innerHTML = `
         <h4>Item ${itemCount}</h4>
 
         <label>Product / Service</label>
-        <input type="text" class="product"
-        placeholder="Enter product name" required>
+
+        <input
+            type="text"
+            class="product"
+            maxlength="200"
+            placeholder="Enter product name"
+            required
+        >
 
         <label>Quantity</label>
-        <input type="number" class="quantity"
-        min="0.01" step="any" value="1" required>
 
-        <label>Unit Price ($)</label>
-        <input type="number" class="price"
-        min="0" step="0.01" placeholder="Enter price" required>
+        <input
+            type="number"
+            class="quantity"
+            min="0.01"
+            max="1000000"
+            step="any"
+            value="1"
+            required
+        >
 
-        <p>Subtotal: $<span class="subtotal">0.00</span></p>
+        <label class="price-label">Unit Price ($)</label>
+
+        <input
+            type="number"
+            class="price"
+            min="0"
+            max="1000000000"
+            step="0.01"
+            placeholder="Enter price"
+            required
+        >
+
+        <p>
+            <span class="subtotal-label">Subtotal: $</span>
+            <span class="subtotal">0.00</span>
+        </p>
 
         <button type="button" class="remove-btn">
             Remove Item
@@ -192,109 +414,334 @@ function addItem() {
     `;
 
     div.querySelectorAll("input").forEach(input => {
+
         input.addEventListener("input", calculateTotal);
+
     });
 
     div.querySelector(".remove-btn").addEventListener("click", () => {
+
         div.remove();
+
         calculateTotal();
+
     });
 
-    document.getElementById("items").appendChild(div);
-    calculateTotal();
+    itemsContainer.appendChild(div);
+
+    updateCurrency();
+
 }
 
+
+// ==========================================
+// CALCULATE TOTAL
+// ==========================================
+
 function calculateTotal() {
+
     let total = 0;
 
     document.querySelectorAll(".item").forEach(item => {
-        const quantity = Number(item.querySelector(".quantity").value) || 0;
-        const price = Number(item.querySelector(".price").value) || 0;
 
-        const subtotal = quantity * price;
+        const quantity =
+            Number(item.querySelector(".quantity").value) || 0;
+
+        const price =
+            Number(item.querySelector(".price").value) || 0;
+
+        const subtotal = normalizeAmount(quantity * price);
 
         item.querySelector(".subtotal").textContent =
-            subtotal.toFixed(2);
+            formatMoney(subtotal);
 
         total += subtotal;
+
     });
 
-    document.getElementById("total").textContent =
-        total.toFixed(2);
+    total = normalizeAmount(total);
+
+    totalDisplay.textContent = formatMoney(total);
+
 }
 
-addItem();
 
-document.getElementById("invoiceForm").addEventListener("submit", function(event) {
-    event.preventDefault();
+// ==========================================
+// ADD ITEM BUTTON
+// ==========================================
 
-    if (!this.reportValidity()) return;
+addItemButton.addEventListener("click", addItem);
 
-    const items = [];
 
-    document.querySelectorAll(".item").forEach(item => {
-        const quantity = Number(item.querySelector(".quantity").value);
-        const unitPrice = Number(item.querySelector(".price").value);
+// ==========================================
+// SHOW MESSAGE
+// ==========================================
 
-        items.push({
-            product: item.querySelector(".product").value.trim(),
-            quantity: quantity,
-            unit_price: unitPrice,
-            subtotal: quantity * unitPrice
-        });
+function showMessage(message, success) {
+
+    resultBox.style.display = "block";
+
+    resultBox.style.background = success
+        ? "#dcfce7"
+        : "#fee2e2";
+
+    resultBox.style.color = success
+        ? "#166534"
+        : "#991b1b";
+
+    const heading = document.createElement("h3");
+
+    heading.textContent = success
+        ? "✅ SUCCESS"
+        : "❌ ERROR";
+
+    const paragraph = document.createElement("p");
+
+    paragraph.textContent = message;
+
+    resultBox.replaceChildren(heading, paragraph);
+
+    resultBox.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest"
     });
 
-    if (items.length === 0) {
-        alert("Please add at least one invoice item.");
+}
+
+
+// ==========================================
+// SUBMIT INVOICE TO FLASK
+// ==========================================
+
+invoiceForm.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    if (!invoiceForm.reportValidity()) {
         return;
     }
 
-    // Collect all invoice information
+
+    // GET TOKEN
+
+    const params = new URLSearchParams(window.location.search);
+
+    const token =
+        tg?.initDataUnsafe?.start_param ||
+        params.get("token");
+
+    if (!token) {
+
+        showMessage(
+            "Invoice token is missing. Please open a new invoice link.",
+            false
+        );
+
+        return;
+
+    }
+
+
+    // VALIDATE DESCRIPTION
+
+    const invoiceDescription = descriptionInput.value.trim();
+
+    if (!invoiceDescription || invoiceDescription.length > 250) {
+
+        showMessage(
+            "Please enter a valid invoice description.",
+            false
+        );
+
+        return;
+
+    }
+
+
+    // COLLECT INVOICE ITEMS
+
+    const items = [];
+
+    let invalidItem = false;
+
+    document.querySelectorAll(".item").forEach(item => {
+
+        const product =
+            item.querySelector(".product").value.trim();
+
+        const quantity =
+            Number(item.querySelector(".quantity").value);
+
+        const unitPrice =
+            Number(item.querySelector(".price").value);
+
+        if (
+            !product ||
+            product.length > 200 ||
+            !Number.isFinite(quantity) ||
+            !Number.isFinite(unitPrice) ||
+            quantity <= 0 ||
+            quantity > 1000000 ||
+            unitPrice < 0 ||
+            unitPrice > 1000000000 ||
+            (currencyInput.value === "KHR" && !Number.isInteger(unitPrice))
+        ) {
+
+            invalidItem = true;
+
+            return;
+
+        }
+
+        const subtotal = normalizeAmount(quantity * unitPrice);
+
+        items.push({
+
+            product: product,
+
+            quantity: quantity,
+
+            unit_price: unitPrice,
+
+            subtotal: subtotal
+
+        });
+
+    });
+
+
+    if (invalidItem || items.length === 0) {
+
+        showMessage(
+            currencyInput.value === "KHR"
+                ? "Please check your items. KHR unit prices must be whole numbers."
+                : "Please check your invoice items and enter valid information.",
+            false
+        );
+
+        return;
+
+    }
+
+
+    // COLLECT INVOICE DATA
+
+    const invoiceTotal = normalizeAmount(
+        items.reduce(
+            (sum, item) => sum + item.subtotal,
+            0
+        )
+    );
+
     const data = {
-        invoice_type: document.getElementById("invoiceType").value,
-        date: dateInput.value,
-        member: document.getElementById("member").value,
+
+        invoice_type:
+            document.getElementById("invoiceType").value,
+
+        invoice_description:
+            invoiceDescription,
+
+        date:
+            dateInput.value,
+
+        member:
+            document.getElementById("member").value,
+
+        currency:
+            currencyInput.value,
+
         items: items,
-        total: items.reduce((sum, item) => sum + item.subtotal, 0),
-        note: document.getElementById("note").value.trim()
+
+        total: invoiceTotal,
+
+        note:
+            document.getElementById("note").value.trim()
+
     };
 
-    // Send invoice data to Telegram Web App
-    if (tg.initData) {
-        tg.sendData(JSON.stringify(data));
-    } else {
-        // Local browser testing
-        const result = document.getElementById("result");
 
-        result.style.display = "block";
-        result.style.background = "#dcfce7";
-        result.style.color = "#166534";
+    // DISABLE BUTTON DURING SUBMISSION
 
-        result.innerHTML = `
-            <h3>✅ Invoice Form Submitted!</h3>
-            <p>Invoice Type: ${escapeHTML(data.invoice_type)}</p>
-            <p>Date: ${escapeHTML(data.date)}</p>
-            <p>Transfer By: ${escapeHTML(data.member)}</p>
-            <p>Number of Items: ${data.items.length}</p>
-            <p>Total: $${data.total.toFixed(2)}</p>
-            <details>
-                <summary>View submitted data</summary>
-                <pre>${escapeHTML(JSON.stringify(data, null, 2))}</pre>
-            </details>
-        `;
+    submitButton.disabled = true;
+
+    addItemButton.disabled = true;
+
+    currencyInput.disabled = true;
+
+    submitButton.textContent = "SUBMITTING...";
+
+    showMessage(
+        "Sending your invoice to the local server...",
+        true
+    );
+
+
+    try {
+
+        const response = await fetch(
+            `/api/invoice?token=${encodeURIComponent(token)}`,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify(data)
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+
+            throw new Error(
+                result.error || "Invoice submission failed."
+            );
+
+        }
+
+
+        // SUCCESSFUL SUBMISSION
+
+        showMessage(
+            result.message,
+            true
+        );
+
+        submitButton.textContent = "SUBMITTED";
+
+
+    } catch (error) {
+
+        console.error("INVOICE SUBMISSION ERROR:", error);
+
+        showMessage(
+            error.message || "Unable to submit invoice.",
+            false
+        );
+
+        submitButton.disabled = false;
+
+        addItemButton.disabled = false;
+
+        currencyInput.disabled = false;
+
+        submitButton.textContent = "SUBMIT INVOICE";
+
     }
+
 });
 
-function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[char]);
-}
+
+// ==========================================
+// INITIAL ITEM
+// ==========================================
+
+addItem();
+
 </script>
 
 </body>
 </html>
+
