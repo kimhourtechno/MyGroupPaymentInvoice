@@ -104,11 +104,6 @@ button:disabled {
     display: none;
     overflow-wrap: anywhere;
 }
-
-#result pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
 </style>
 </head>
 
@@ -120,16 +115,11 @@ button:disabled {
 
 <form id="invoiceForm">
 
-    <!-- INVOICE TYPE -->
-
     <label>Invoice Type</label>
 
     <select id="invoiceType" required>
         <option value="Daily Payment">Daily Payment</option>
     </select>
-
-
-    <!-- NEW: INVOICE DESCRIPTION -->
 
     <label>Invoice Description</label>
 
@@ -142,15 +132,9 @@ button:disabled {
         required
     >
 
-
-    <!-- INVOICE DATE -->
-
     <label>Date</label>
 
     <input type="date" id="invoiceDate" required>
-
-
-    <!-- TRANSFER BY -->
 
     <label>Transfer By</label>
 
@@ -161,18 +145,12 @@ button:disabled {
         <option value="Nak">Nak</option>
     </select>
 
-
-    <!-- CURRENCY -->
-
     <label>Currency / រូបិយប័ណ្ណ</label>
 
     <select id="currency" required>
         <option value="USD">USD ($) - US Dollar</option>
         <option value="KHR">KHR (៛) - Khmer Riel</option>
     </select>
-
-
-    <!-- INVOICE ITEMS -->
 
     <h3>📦 Invoice Items</h3>
 
@@ -182,27 +160,19 @@ button:disabled {
         + ADD ANOTHER ITEM
     </button>
 
-
-    <!-- TOTAL -->
-
     <div class="total">
         Total:
         <span id="currencySymbol">$</span><span id="total">0.00</span>
     </div>
-
-
-    <!-- NOTE -->
 
     <label>Note (Optional)</label>
 
     <textarea
         id="note"
         rows="3"
+        maxlength="2000"
         placeholder="Enter note"
     ></textarea>
-
-
-    <!-- SUBMIT -->
 
     <button type="submit" class="submit-btn" id="submitButton">
         SUBMIT INVOICE
@@ -210,12 +180,18 @@ button:disabled {
 
 </form>
 
-<div id="result"></div>
+<div id="result" role="status" aria-live="polite"></div>
 
 </div>
 
-
 <script>
+
+// ==========================================
+// CONFIGURATION
+// ==========================================
+
+const API_BASE = "https://mygrouppaymentbot.fadehost.app";
+
 
 // ==========================================
 // TELEGRAM WEB APP
@@ -249,24 +225,17 @@ dateInput.value = [
 // ==========================================
 
 const invoiceForm = document.getElementById("invoiceForm");
-
 const itemsContainer = document.getElementById("items");
-
 const totalDisplay = document.getElementById("total");
-
 const resultBox = document.getElementById("result");
-
 const submitButton = document.getElementById("submitButton");
-
 const addItemButton = document.getElementById("addItemButton");
-
 const currencyInput = document.getElementById("currency");
-
 const currencySymbol = document.getElementById("currencySymbol");
-
 const descriptionInput = document.getElementById("invoiceDescription");
 
 let itemCount = 0;
+let isSubmitting = false;
 
 
 // ==========================================
@@ -274,29 +243,20 @@ let itemCount = 0;
 // ==========================================
 
 function getCurrencySymbol() {
-
     return currencyInput.value === "KHR" ? "៛" : "$";
-
 }
-
 
 function formatMoney(amount) {
 
     if (currencyInput.value === "KHR") {
-
         return Math.round(amount).toLocaleString("en-US");
-
     }
 
     return amount.toLocaleString("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     });
-
 }
-
-
-// Round KHR amounts consistently
 
 function normalizeAmount(amount) {
 
@@ -305,22 +265,17 @@ function normalizeAmount(amount) {
     }
 
     return Math.round((amount + Number.EPSILON) * 100) / 100;
-
 }
-
 
 function updateCurrency() {
 
     const symbol = getCurrencySymbol();
-
     const isKHR = currencyInput.value === "KHR";
 
     currencySymbol.textContent = symbol;
 
     document.querySelectorAll(".price-label").forEach(label => {
-
         label.textContent = "Unit Price (" + symbol + ")";
-
     });
 
     document.querySelectorAll(".price").forEach(input => {
@@ -330,17 +285,13 @@ function updateCurrency() {
         input.placeholder = isKHR
             ? "Enter whole KHR amount"
             : "Enter USD amount";
-
     });
 
     document.querySelectorAll(".subtotal-label").forEach(label => {
-
         label.textContent = "Subtotal: " + symbol;
-
     });
 
     calculateTotal();
-
 }
 
 currencyInput.addEventListener("change", updateCurrency);
@@ -352,18 +303,16 @@ currencyInput.addEventListener("change", updateCurrency);
 
 function addItem() {
 
+    if (isSubmitting) return;
+
     if (itemsContainer.children.length >= 100) {
-
         alert("Maximum 100 invoice items allowed.");
-
         return;
-
     }
 
     itemCount++;
 
     const div = document.createElement("div");
-
     div.className = "item";
 
     div.innerHTML = `
@@ -414,23 +363,20 @@ function addItem() {
     `;
 
     div.querySelectorAll("input").forEach(input => {
-
         input.addEventListener("input", calculateTotal);
-
     });
 
     div.querySelector(".remove-btn").addEventListener("click", () => {
 
+        if (isSubmitting) return;
+
         div.remove();
-
         calculateTotal();
-
     });
 
     itemsContainer.appendChild(div);
 
     updateCurrency();
-
 }
 
 
@@ -456,13 +402,11 @@ function calculateTotal() {
             formatMoney(subtotal);
 
         total += subtotal;
-
     });
 
     total = normalizeAmount(total);
 
     totalDisplay.textContent = formatMoney(total);
-
 }
 
 
@@ -505,30 +449,39 @@ function showMessage(message, success) {
         behavior: "smooth",
         block: "nearest"
     });
-
 }
 
 
 // ==========================================
-// SUBMIT INVOICE TO FLASK
+// GET INVOICE TOKEN
+// ==========================================
+
+function getInvoiceToken() {
+
+    const params = new URLSearchParams(window.location.search);
+
+    return (
+        tg?.initDataUnsafe?.start_param ||
+        params.get("token")
+    );
+}
+
+
+// ==========================================
+// SUBMIT INVOICE TO FADEHOST
 // ==========================================
 
 invoiceForm.addEventListener("submit", async function(event) {
 
     event.preventDefault();
 
+    if (isSubmitting) return;
+
     if (!invoiceForm.reportValidity()) {
         return;
     }
 
-
-    // GET TOKEN
-
-    const params = new URLSearchParams(window.location.search);
-
-    const token =
-        tg?.initDataUnsafe?.start_param ||
-        params.get("token");
+    const token = getInvoiceToken();
 
     if (!token) {
 
@@ -538,11 +491,7 @@ invoiceForm.addEventListener("submit", async function(event) {
         );
 
         return;
-
     }
-
-
-    // VALIDATE DESCRIPTION
 
     const invoiceDescription = descriptionInput.value.trim();
 
@@ -554,14 +503,11 @@ invoiceForm.addEventListener("submit", async function(event) {
         );
 
         return;
-
     }
 
-
-    // COLLECT INVOICE ITEMS
+    // COLLECT ITEMS
 
     const items = [];
-
     let invalidItem = false;
 
     document.querySelectorAll(".item").forEach(item => {
@@ -588,27 +534,18 @@ invoiceForm.addEventListener("submit", async function(event) {
         ) {
 
             invalidItem = true;
-
             return;
-
         }
 
         const subtotal = normalizeAmount(quantity * unitPrice);
 
         items.push({
-
             product: product,
-
             quantity: quantity,
-
             unit_price: unitPrice,
-
             subtotal: subtotal
-
         });
-
     });
-
 
     if (invalidItem || items.length === 0) {
 
@@ -620,21 +557,15 @@ invoiceForm.addEventListener("submit", async function(event) {
         );
 
         return;
-
     }
 
-
-    // COLLECT INVOICE DATA
+    // INVOICE DATA
 
     const invoiceTotal = normalizeAmount(
-        items.reduce(
-            (sum, item) => sum + item.subtotal,
-            0
-        )
+        items.reduce((sum, item) => sum + item.subtotal, 0)
     );
 
     const data = {
-
         invoice_type:
             document.getElementById("invoiceType").value,
 
@@ -656,61 +587,80 @@ invoiceForm.addEventListener("submit", async function(event) {
 
         note:
             document.getElementById("note").value.trim()
-
     };
 
+    // LOCK FORM
 
-    // DISABLE BUTTON DURING SUBMISSION
+    isSubmitting = true;
 
     submitButton.disabled = true;
-
     addItemButton.disabled = true;
-
     currencyInput.disabled = true;
 
     submitButton.textContent = "SUBMITTING...";
 
     showMessage(
-        "Sending your invoice to the local server...",
+        "Sending your invoice to FadeHost...",
         true
     );
-
 
     try {
 
         const response = await fetch(
-            `/api/invoice?token=${encodeURIComponent(token)}`,
+            `${API_BASE}/api/invoice?token=${encodeURIComponent(token)}`,
             {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify(data)
             }
         );
+
+        // CHECK SERVER RESPONSE
+
+        const contentType =
+            response.headers.get("content-type") || "";
+
+        if (!contentType.includes("application/json")) {
+
+            const responseText = await response.text();
+
+            console.error(
+                "Unexpected server response:",
+                responseText.substring(0, 500)
+            );
+
+            throw new Error(
+                "FadeHost returned HTML instead of JSON. Check the backend route and server logs."
+            );
+        }
 
         const result = await response.json();
 
         if (!response.ok || !result.success) {
 
             throw new Error(
-                result.error || "Invoice submission failed."
+                result.error ||
+                result.message ||
+                "Invoice submission failed."
             );
-
         }
 
-
-        // SUCCESSFUL SUBMISSION
+        // SUCCESS
 
         showMessage(
-            result.message,
+            result.message || "Invoice submitted successfully!",
             true
         );
 
         submitButton.textContent = "SUBMITTED";
 
+        if (tg) {
+            setTimeout(() => {
+                tg.close();
+            }, 2500);
+        }
 
     } catch (error) {
 
@@ -721,14 +671,13 @@ invoiceForm.addEventListener("submit", async function(event) {
             false
         );
 
+        isSubmitting = false;
+
         submitButton.disabled = false;
-
         addItemButton.disabled = false;
-
         currencyInput.disabled = false;
 
         submitButton.textContent = "SUBMIT INVOICE";
-
     }
 
 });
@@ -744,4 +693,3 @@ addItem();
 
 </body>
 </html>
-
